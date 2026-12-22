@@ -315,6 +315,7 @@ class RailwayClient:
         return result
 
     def _search_trains_impl(self, from_code: str, to_code: str, date: str) -> SearchResult:
+        # Shakl saytning o'z so'rovidan kuzatilgan (docs/UZRAILPASS_KUZATILGAN_API.md).
         payload = {
             "directions": {
                 "forward": {
@@ -322,7 +323,8 @@ class RailwayClient:
                     "depStationCode": from_code,
                     "arvStationCode": to_code,
                 }
-            }
+            },
+            "routeType": "INTERCITY",
         }
 
         last_error = "noma'lum xato"
@@ -461,12 +463,18 @@ class RailwayClient:
                     return SearchResult(False, [], last_error)
 
                 self._on_success()
-                trains = (
-                    data.get("data", {})
-                    .get("directions", {})
-                    .get("forward", {})
-                    .get("trains", [])
-                )
+                # 200 ichida ham xato yoki boshqa format kelishi mumkin — bu
+                # HECH QACHON "bilet yo'q" (bo'sh natija) deb talqin qilinmaydi.
+                try:
+                    if data.get("error"):
+                        logger.error(f"API xatosi (status 200): {str(data['error'])[:200]}")
+                        return SearchResult(False, [], "api_error")
+                    trains = data["data"]["directions"]["forward"]["trains"]
+                except (KeyError, TypeError, AttributeError):
+                    trains = None
+                if not isinstance(trains, list):
+                    logger.error(f"Kutilmagan javob formati: {str(data)[:200]}")
+                    return SearchResult(False, [], "unexpected_format")
 
                 logger.info(f"✅ {from_code}→{to_code} {date} — {len(trains)} poyezd topildi")
                 return SearchResult(True, trains, "")
