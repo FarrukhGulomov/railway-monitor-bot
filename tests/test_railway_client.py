@@ -288,8 +288,8 @@ class TestObservedApiContract:
         assert result.ok is False and result.error == code
 
 
-class _Timeout(Exception):
-    pass
+class _CurlError(Exception):
+    """curl_cffi xatosiga o'xshash: klass nomida ham, matnda ham 'timeout' so'zi yo'q."""
 
 
 class TestUnreachableSitePause:
@@ -298,7 +298,7 @@ class TestUnreachableSitePause:
 
         def post(*a, **kw):
             client._session.calls += 1
-            raise _Timeout("Connection timed out")
+            raise _CurlError("Failed to perform, curl: (28) Connection timed out after 10002 milliseconds.")
 
         client._session.post = post
         return client
@@ -306,6 +306,7 @@ class TestUnreachableSitePause:
     def test_pauses_after_three_timeouts(self, monkeypatch):
         client = self._client(monkeypatch)
         errors = [client.search_trains("A", "B", "2030-01-01").error for _ in range(3)]
+        assert client._session.calls == 3  # timeoutda ichki qayta urinish yo'q
         assert errors[-1] == "unreachable" and client.blocked_until() > 0
         calls = client._session.calls
         assert client.search_trains("A", "B", "2030-01-01").error == "unreachable"
