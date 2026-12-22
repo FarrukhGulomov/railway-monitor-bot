@@ -109,6 +109,8 @@ class RailwayClient:
         # kutadi; interval esa sekin-asta kengayib, muvaffaqiyatda tiklanadi.
         self._cooldown_until = 0.0
         self._blocked_until_wall = 0.0
+        self._block_reason = "risk_blocked"
+        self._consecutive_timeouts = 0
         self._consecutive_429 = 0
         self._extra_interval = 0.0
         primary = _configured_base()
@@ -240,6 +242,23 @@ class RailwayClient:
     # tugaguncha saytga umuman so'rov yubormaymiz (aylanib o'tishga urinmaymiz).
     LONG_BLOCK_SECONDS = 300.0
 
+    # Ketma-ket shuncha ulanish timeout'idan keyin sayt "yetib bo'lmaydi" deb
+    # hisoblanadi: UNREACHABLE_PAUSE davomida so'rov yuborilmaydi, so'ng bitta sinov.
+    UNREACHABLE_AFTER = 3
+    UNREACHABLE_PAUSE = 600.0
+
+    def _on_timeout(self):
+        with self._pacing_lock:
+            self._consecutive_timeouts += 1
+            if self._consecutive_timeouts < self.UNREACHABLE_AFTER:
+                return
+            self._blocked_until_wall = time.time() + self.UNREACHABLE_PAUSE
+            self._block_reason = "unreachable"
+        logger.error(
+            f"Saytga ulanib bo'lmayapti ({self._consecutive_timeouts} ta ketma-ket timeout) — "
+            f"{self.UNREACHABLE_PAUSE:.0f}s pauza"
+        )
+
     def blocked_until(self) -> float:
         """Uzoq blok tugaydigan vaqt (time.time() epoch), blok bo'lmasa 0."""
         return self._blocked_until_wall if self._blocked_until_wall > time.time() else 0.0
@@ -255,6 +274,7 @@ class RailwayClient:
             wait = max(wait, self.LONG_BLOCK_SECONDS)
             with self._pacing_lock:
                 self._consecutive_429 += 1
+                self._block_reason = "risk_blocked"
                 self._blocked_until_wall = time.time() + wait
                 self._cooldown_until = time.monotonic() + wait
             metrics.incr("railway_risk_blocks_total")
@@ -309,7 +329,7 @@ class RailwayClient:
         start = time.monotonic()
         if self.blocked_until():
             # Blok paytida saytga hech narsa yubormaymiz (thread'ni soatlab ushlab ham turmaymiz).
-            return SearchResult(False, [], "risk_blocked")
+            return SearchResult(False, [], self._block_reason)
         result = self._search_trains_impl(from_code, to_code, date)
         result.latency = time.monotonic() - start
         return result
@@ -340,6 +360,7 @@ class RailwayClient:
                 with self._session_lock:
                     r = self._session.post(f"{self.base}{SEARCH_PATH}", json=payload, timeout=self.TIMEOUT)
                 io_latency = time.monotonic() - io_start
+                self._consecutive_timeouts = 0  # sayt javob berdi (status qanday bo'lmasin)
                 logger.info(
                     f"Search javobi (urinish {attempt}/{self.MAX_RETRIES}, "
                     f"{io_latency:.2f}s): {r.status_code}"
@@ -485,6 +506,9 @@ class RailwayClient:
                 logger.error(f"Search xato (urinish {attempt}): {e}")
                 last_error = f"exception: {e}"
                 if is_timeout:
+                    self._on_timeout()
+                    if self.blocked_until():
+                        return SearchResult(False, [], self._block_reason)
                     break  # osilib qolgan sayt — keyingi sikl qayta urinadi
                 if attempt < self.MAX_RETRIES:
                     time.sleep(1)

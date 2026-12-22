@@ -48,7 +48,7 @@ class Config:
     # Bir foydalanuvchida max monitoring soni
     # Sayt manzili (asosiy). Domen ko'chsa Variables'dan o'zgartirish mumkin;
     # klient redirekt va 405 holatida zaxira manzilga o'zi ham o'tadi.
-    RAILWAY_BASE_URL: str = os.getenv("RAILWAY_BASE_URL", "https://eticket.railway.uz").strip()
+    RAILWAY_BASE_URL: str = os.getenv("RAILWAY_BASE_URL", "https://eticket.uzrailpass.uz").strip()
     MAX_MONITORS_PER_USER: int = int(os.getenv("MAX_MONITORS_PER_USER", "3"))
 
     # ── Railway.uz so'rov rejalashtiruvchisi (scheduler) ──────────────────────────
