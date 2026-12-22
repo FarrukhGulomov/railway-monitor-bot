@@ -273,3 +273,15 @@ MIT — shaxsiy foydalanish uchun erkin.
 - Sayt so'rovlar chegarasiga (429) moslashadi: umumiy sovutish + interval vaqtincha kengayadi, muvaffaqiyatda tiklanadi.
 - Bilet topilganda xabarda vagon va bo'sh joy raqamlari ko'rsatiladi (ko'pi bilan 3 poyezd, saytga yuk oshmasligi uchun).
 - Bron va to'lov botda YO'Q: foydalanuvchi o'zi saytda bajaradi (karta/SMS/parol bot orqali o'tmaydi).
+
+## O'zbekistondagi VPS'ga o'rnatish
+
+Sayt chet eldan ochilmaydi (2026-12-22 tekshiruvi), shuning uchun bot IP'si O'zbekistonda bo'lgan serverda ishlashi kerak (Ubuntu 24.04).
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/FarrukhGulomov/railway-monitor-bot/main/deploy/install.sh
+sudo bash install.sh           # o'rnatish; qayta ishga tushirilsa — yangilash
+sudo bash install.sh --token   # token va admin ID ni almashtirish
+```
+
+Bitta token bilan ikki joyda ishga tushirmang. Sozlamalar: `/etc/railway-bot.env`, ma'lumotlar: `/var/lib/railway-bot`.
