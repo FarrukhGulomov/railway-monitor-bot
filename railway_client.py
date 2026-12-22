@@ -501,7 +501,8 @@ class RailwayClient:
                 return SearchResult(True, trains, "")
 
             except Exception as e:
-                is_timeout = "timeout" in type(e).__name__.lower() or "timeout" in str(e).lower()
+                text = f"{type(e).__name__} {e}".lower()
+                is_timeout = "timeout" in text or "timed out" in text or "curl: (28)" in text
                 metrics.incr("railway_timeouts_total" if is_timeout else "railway_exceptions_total")
                 logger.error(f"Search xato (urinish {attempt}): {e}")
                 last_error = f"exception: {e}"
