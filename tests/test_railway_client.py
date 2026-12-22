@@ -286,3 +286,38 @@ class TestObservedApiContract:
         client = _make_client(monkeypatch, [_FakeResponse(200, json_data=body)])
         result = client.search_trains("A", "B", "2030-01-01")
         assert result.ok is False and result.error == code
+
+
+class _Timeout(Exception):
+    pass
+
+
+class TestUnreachableSitePause:
+    def _client(self, monkeypatch):
+        client = _make_client(monkeypatch, [])
+
+        def post(*a, **kw):
+            client._session.calls += 1
+            raise _Timeout("Connection timed out")
+
+        client._session.post = post
+        return client
+
+    def test_pauses_after_three_timeouts(self, monkeypatch):
+        client = self._client(monkeypatch)
+        errors = [client.search_trains("A", "B", "2030-01-01").error for _ in range(3)]
+        assert errors[-1] == "unreachable" and client.blocked_until() > 0
+        calls = client._session.calls
+        assert client.search_trains("A", "B", "2030-01-01").error == "unreachable"
+        assert client._session.calls == calls  # pauzada saytga so'rov ketmaydi
+
+    def test_response_resets_timeout_counter(self, monkeypatch):
+        payload = {"data": {"directions": {"forward": {"trains": []}}}}
+        client = _make_client(monkeypatch, [_FakeResponse(200, json_data=payload)])
+        client._consecutive_timeouts = 2
+        assert client.search_trains("A", "B", "2030-01-01").ok is True
+        assert client._consecutive_timeouts == 0
+
+    def test_default_base_is_current_domain(self):
+        from config import Config
+        assert Config.RAILWAY_BASE_URL == "https://eticket.uzrailpass.uz"
