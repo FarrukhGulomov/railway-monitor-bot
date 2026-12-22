@@ -1,6 +1,8 @@
 """RailwayClient.search_trains — API xatosi bilan haqiqiy bo'sh natijani
 ajratish testlari (audit P0#1: bular hech qachon bir xil narsa emas)."""
 
+import pytest
+
 from railway_client import RailwayClient
 
 
@@ -260,3 +262,27 @@ class TestBaseUrlAdaptation:
         c = RailwayClient()
         assert c.base == "https://eticket.uzrailpass.uz"
         assert "https://eticket.railway.uz" in c._bases
+
+
+class TestObservedApiContract:
+    def test_search_body_matches_observed_request(self, monkeypatch):
+        payload = {"data": {"directions": {"forward": {"trains": []}}}, "error": None}
+        client = _make_client(monkeypatch, [_FakeResponse(200, json_data=payload)])
+        sent = []
+        real = client._session.post
+        client._session.post = lambda url, **kw: (sent.append(kw["json"]), real(url, **kw))[1]
+        assert client.search_trains("2900000", "2900800", "2027-01-19").ok is True
+        assert sent == [{"directions": {"forward": {"date": "2027-01-19", "depStationCode": "2900000",
+                                                    "arvStationCode": "2900800"}},
+                         "routeType": "INTERCITY"}]
+
+    @pytest.mark.parametrize("body,code", [
+        ({"data": None, "error": {"code": 1}}, "api_error"),
+        ({"data": None}, "unexpected_format"),
+        ({"data": {"directions": {"forward": {"trains": None}}}}, "unexpected_format"),
+        ({"message": "x"}, "unexpected_format"),
+    ])
+    def test_200_with_error_or_new_format_is_not_empty_result(self, monkeypatch, body, code):
+        client = _make_client(monkeypatch, [_FakeResponse(200, json_data=body)])
+        result = client.search_trains("A", "B", "2030-01-01")
+        assert result.ok is False and result.error == code
